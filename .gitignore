@@ -8,3 +8,5 @@
 *.log
 /smoke-*.png
 .DS_Store
+
+/web/pkg

@@ -82,11 +82,17 @@ in
     echo "  devenv up               start SpacetimeDB + watch/publish server changes"
     echo "  publish                 one-shot republish and refresh the client bindings"
     echo "  cargo run -p lan-night  start the game"
+    echo "  web                     build the browser bundle into web/"
     echo ""
   '';
 
   scripts.lan.exec = ''
     set -euo pipefail
     cargo run -p lan-night
+  '';
+
+  scripts.web.exec = ''
+    set -euo pipefail
+    ./scripts/build-web.sh
   '';
 }

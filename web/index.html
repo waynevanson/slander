@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Slander — A LAN Night Simulator</title>
+    <meta
+      name="description"
+      content="Cook the curry, set up the desks, and survive the night. A top-down LAN party simulator built with Bevy and SpacetimeDB."
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%2304050a'/><path d='M4 5h8M4 8h8M4 11h5' stroke='%23f3e4bf' stroke-width='1.5'/></svg>"
+    />
+  </head>
+  <body>
+    <main id="stage">
+      <canvas id="slander-canvas" tabindex="0" aria-label="Slander game canvas"></canvas>
+
+      <div id="boot" role="status" aria-live="polite">
+        <p class="boot-kicker">LAN NIGHT // ONE EMPTY CHAIR</p>
+        <h1 class="boot-title">SLANDER</h1>
+        <p class="boot-sub">curry, combos, and the phrase NEK PLEK</p>
+        <div class="boot-bar" aria-hidden="true"><span></span></div>
+        <p id="boot-status">Warming up the massaman…</p>
+        <p class="boot-touch">Slander needs a keyboard. Find a keyboard computer.</p>
+      </div>
+
+      <noscript>
+        <div class="boot-fallback">Slander needs JavaScript and WebGL2 enabled.</div>
+      </noscript>
+    </main>
+
+    <footer>
+      <span>WASD / arrows · E interact · Space confirm</span>
+      <a href="https://github.com/waynevanson/slander" target="_blank" rel="noreferrer">source</a>
+    </footer>
+
+    <script type="module">
+      import init from "./pkg/slander.js";
+
+      const boot = document.getElementById("boot");
+      const status = document.getElementById("boot-status");
+
+      const dismiss = () => {
+        boot.classList.add("done");
+        window.setTimeout(() => boot.remove(), 600);
+      };
+
+      init()
+        .then(() => {
+          window.setTimeout(dismiss, 350);
+        })
+        .catch((error) => {
+          boot.classList.add("error");
+          status.textContent = "Could not start the game: " + error;
+          console.error(error);
+        });
+    </script>
+  </body>
+</html>

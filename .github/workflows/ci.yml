@@ -74,6 +74,22 @@ jobs:
       - name: Check SpacetimeDB module
         run: cargo check -p lan-night-server --target wasm32-unknown-unknown
 
+  web:
+    name: web / wasm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.1
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check browser client
+        run: cargo check --locked -p lan-night --target wasm32-unknown-unknown
+
   nix:
     name: nix flake eval
     runs-on: ubuntu-latest

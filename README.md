@@ -19,6 +19,9 @@ neighbours.
 The game is offline-first: it runs without a database and mirrors the night to
 SpacetimeDB when a server is reachable.
 
+**Play in the browser:** <https://waynevanson.github.io/slander/>. The web build
+needs a keyboard and a browser with WebGL2.
+
 ## Requirements
 
 - Nix with flakes enabled, **or** Rust 1.97.1 plus the system dependencies for
@@ -26,6 +29,7 @@ SpacetimeDB when a server is reachable.
 - direnv (recommended).
 - Linux, macOS, or Windows for the game binary. The Nix package and NixOS server
   module target Linux.
+- Any recent Chrome, Firefox, or Safari with WebGL2 for the browser build.
 
 ## Quick start with Nix, devenv, and direnv
 
@@ -56,6 +60,38 @@ outside the devenv shell as `./scripts/publish.sh`. The game uses
 
 The dev watcher regenerates bindings without running the formatter; run
 `cargo fmt --all` before committing binding changes.
+
+## Browser build and GitHub Pages
+
+`scripts/build-web.sh` compiles the client to `wasm32-unknown-unknown`, installs
+the matching `wasm-bindgen-cli` if needed, and stages a static bundle in `web/`:
+
+```bash
+./scripts/build-web.sh
+python3 -m http.server -d web 8080
+# open http://localhost:8080
+```
+
+The bundle must be served over HTTP; opening `web/index.html` from disk will not
+load the wasm module. The script reads the required wasm-bindgen version from
+`Cargo.lock`, so the CLI and crate never drift.
+
+The `pages` workflow builds the same bundle and deploys it to GitHub Pages on
+every push to `main`, and can be run manually from the Actions tab. Enable this
+once in the repository settings: **Settings → Pages → Build and deployment →
+Source: GitHub Actions**. The site is published at
+<https://waynevanson.github.io/slander/>.
+
+In the browser the database defaults to `http://127.0.0.1:3000` (offline play if
+it is not reachable). Point a web build at another database with query
+parameters:
+
+```
+https://waynevanson.github.io/slander/?db_host=wss://db.example.com&db_name=lan-night
+```
+
+Browsers block mixed content, so an HTTPS page must use `https://` or `wss://`
+for `db_host`.
 
 If you do not start SpacetimeDB, the game still starts and the HUD shows
 `DB OFFLINE`. No network connection is required for the single-machine story.
@@ -174,16 +210,17 @@ across all five rounds.
 ## Project layout
 
 ```
-game/                     Bevy desktop client
+game/                     Bevy client (desktop and wasm)
   src/game.rs             story state machine, rounds, scoring
   src/world.rs            procedural top-down room, characters, animation
   src/ui.rs               HUD and title/results screens
   src/net.rs              offline-first SpacetimeDB bridge
   src/module_bindings/    generated SpacetimeDB Rust client bindings
 server/                   SpacetimeDB module (Rust, cdylib/wasm)
+web/                      static browser shell (index.html, styles.css, pkg/)
 nix/                      game package, upstream SpacetimeDB package, NixOS module
 nix/devenv/               SpacetimeDB node service + publish devenv modules
-scripts/                  publish and run helpers
+scripts/                  publish, run, and web-build helpers
 devenv.nix                devenv shell; imports the SpacetimeDB services
 flake.nix                 packages, apps, shell, NixOS module
 ```
@@ -202,13 +239,20 @@ logging, round scores, NEK PLEK, and closing the night.
 ## Cross-platform builds
 
 The client has no platform-specific game code. The CI workflow builds the game
-on Ubuntu, macOS, and Windows, and checks the SpacetimeDB module against
-`wasm32-unknown-unknown`.
+on Ubuntu, macOS, and Windows, checks the SpacetimeDB module against
+`wasm32-unknown-unknown`, and checks the browser client against the same target.
+The `pages` workflow publishes the browser build.
 
 Local release binary:
 
 ```bash
 cargo build --release -p lan-night
+```
+
+Local browser bundle:
+
+```bash
+./scripts/build-web.sh
 ```
 
 For Linux system dependencies outside the Nix shell, install the development
@@ -221,6 +265,7 @@ packages for ALSA, udev, Wayland/X11, Vulkan/OpenGL, fontconfig, and freetype
 cargo fmt --all -- --check
 cargo clippy -p lan-night --all-targets -- -D warnings
 cargo test -p lan-night
+cargo check -p lan-night --target wasm32-unknown-unknown
 cargo check -p lan-night-server --target wasm32-unknown-unknown
 nix flake check --all-systems --no-build
 ```

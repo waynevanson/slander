@@ -7,9 +7,12 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+#[cfg(not(target_arch = "wasm32"))]
+use std::thread;
+
+use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use spacetimedb_sdk::DbContext;
 
@@ -90,11 +93,11 @@ pub struct LanDb {
 
 impl Default for LanDb {
     fn default() -> Self {
+        let (host, db_name) = db_config();
         Self {
             status: DbStatus::Connecting,
-            db_name: std::env::var("SPACETIMEDB_DB_NAME").unwrap_or_else(|_| "lan-night".into()),
-            host: std::env::var("SPACETIMEDB_HOST")
-                .unwrap_or_else(|_| "http://127.0.0.1:3000".into()),
+            db_name,
+            host,
             connection: None,
             receiver: None,
             connected: Arc::new(AtomicBool::new(false)),
@@ -105,7 +108,39 @@ impl Default for LanDb {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn db_config() -> (String, String) {
+    (
+        std::env::var("SPACETIMEDB_HOST").unwrap_or_else(|_| "http://127.0.0.1:3000".into()),
+        std::env::var("SPACETIMEDB_DB_NAME").unwrap_or_else(|_| "lan-night".into()),
+    )
+}
+
+/// Web builds configure the database through query parameters, e.g.
+/// `?db_host=wss://db.example.com&db_name=lan-night`. Both default to the
+/// local development server, which keeps the game offline when it is absent.
+#[cfg(target_arch = "wasm32")]
+fn db_config() -> (String, String) {
+    let mut host = "http://127.0.0.1:3000".to_string();
+    let mut db_name = "lan-night".to_string();
+
+    if let Some(params) = web_sys::window()
+        .and_then(|window| window.location().search().ok())
+        .and_then(|search| web_sys::UrlSearchParams::new_with_str(&search).ok())
+    {
+        if let Some(value) = params.get("db_host").filter(|value| !value.is_empty()) {
+            host = value;
+        }
+        if let Some(value) = params.get("db_name").filter(|value| !value.is_empty()) {
+            db_name = value;
+        }
+    }
+
+    (host, db_name)
+}
+
 impl LanDb {
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn start_connection_thread(&mut self) {
         if self.receiver.is_some() || self.connection.is_some() {
             return;
@@ -156,6 +191,56 @@ impl LanDb {
                 }
             })
             .expect("spacetime client thread");
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn start_connection_thread(&mut self) {
+        if self.receiver.is_some() || self.connection.is_some() {
+            return;
+        }
+
+        let (sender, receiver) = mpsc::channel();
+        self.receiver = Some(Mutex::new(receiver));
+
+        let host = self.host.clone();
+        let db_name = self.db_name.clone();
+        let connected = self.connected.clone();
+        let connect_error = self.connect_error.clone();
+
+        wasm_bindgen_futures::spawn_local(async move {
+            let connected_cb = connected.clone();
+            let connect_error_cb = connect_error.clone();
+            let disconnect_error_cb = connect_error.clone();
+            let built = DbConnection::builder()
+                .with_uri(host)
+                .with_database_name(db_name)
+                .on_connect(move |_, _, _| {
+                    connected_cb.store(true, Ordering::SeqCst);
+                })
+                .on_connect_error(move |_, error| {
+                    *connect_error_cb.lock().expect("db error lock") = Some(format!("{error:?}"));
+                })
+                .on_disconnect(move |_, error| {
+                    *disconnect_error_cb.lock().expect("db error lock") = Some(match error {
+                        Some(error) => format!("disconnected: {error:?}"),
+                        None => "disconnected".into(),
+                    });
+                })
+                .build()
+                .await;
+
+            match built {
+                Ok(connection) => {
+                    let connection = Arc::new(connection);
+                    let _ = connection.subscription_builder().subscribe_to_all_tables();
+                    connection.run_background_task();
+                    let _ = sender.send(Ok(connection));
+                }
+                Err(error) => {
+                    let _ = sender.send(Err(format!("{error:?}")));
+                }
+            }
+        });
     }
 
     pub fn poll(&mut self) {

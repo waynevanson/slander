@@ -16,5 +16,13 @@ bevy.workspace = true
 log.workspace = true
 spacetimedb-sdk.workspace = true
 
-[target.'cfg(target_os = "linux")'.dependencies]
-# Keeps the dependency graph identical across desktop targets.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+bevy = { workspace = true, features = ["webgl2"] }
+spacetimedb-sdk = { workspace = true, features = ["browser"] }
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+    "Location",
+    "UrlSearchParams",
+    "Window",
+] }
+web-time = "1"

@@ -26,6 +26,8 @@ fn main() {
                 resolution: WindowResolution::new(1280.0, 720.0),
                 present_mode: PresentMode::AutoVsync,
                 resizable: true,
+                canvas: Some("#slander-canvas".into()),
+                fit_canvas_to_parent: true,
                 ..default()
             }),
             ..default()

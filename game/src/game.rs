@@ -459,12 +459,56 @@ impl LanNight {
 
     pub fn reconfigure(&mut self) {
         self.roster = make_roster(self.crew_size);
-        self.player_index = match self.role {
-            Role::Host => 0,
-            Role::Guest => 1.min(self.roster.len() - 1),
-        };
+        self.ensure_player_selection();
         self.populate_special_names();
         self.scene_epoch += 1;
+    }
+
+    fn ensure_player_selection(&mut self) {
+        if self.player_index == 0 {
+            self.role = Role::Host;
+            return;
+        }
+
+        let still_selectable = self
+            .roster
+            .get(self.player_index)
+            .is_some_and(|member| member.arrival == ArrivalKind::OnTime);
+        if !still_selectable {
+            self.player_index = 0;
+            self.role = Role::Host;
+        } else {
+            self.role = Role::Guest;
+        }
+    }
+
+    /// Cycle the selected character through the host and the on-time guests.
+    /// The late guest and the no-show are deliberately not playable.
+    pub fn cycle_player(&mut self, direction: isize) {
+        self.ensure_player_selection();
+
+        let selectable: Vec<usize> = self
+            .roster
+            .iter()
+            .enumerate()
+            .filter(|(_, member)| matches!(member.arrival, ArrivalKind::Host | ArrivalKind::OnTime))
+            .map(|(index, _)| index)
+            .collect();
+        if selectable.is_empty() {
+            return;
+        }
+
+        let current = selectable
+            .iter()
+            .position(|index| *index == self.player_index)
+            .unwrap_or(0);
+        let next = (current as isize + direction).rem_euclid(selectable.len() as isize) as usize;
+        self.player_index = selectable[next];
+        self.role = if self.player_index == 0 {
+            Role::Host
+        } else {
+            Role::Guest
+        };
     }
 
     fn populate_special_names(&mut self) {
@@ -913,22 +957,6 @@ impl LanNight {
         scores
     }
 
-    pub fn live_scoreboard(&self) -> String {
-        let mut scores: Vec<(&str, u32)> = self
-            .roster
-            .iter()
-            .enumerate()
-            .filter(|(_, member)| member.present)
-            .map(|(index, member)| (member.name, self.round_scores[index]))
-            .collect();
-        scores.sort_by_key(|(_, score)| std::cmp::Reverse(*score));
-        scores
-            .into_iter()
-            .map(|(name, score)| format!("{name:<6} {score:>4}"))
-            .collect::<Vec<_>>()
-            .join("   ")
-    }
-
     pub fn final_scoreboard(&self) -> String {
         self.scoreboard()
             .into_iter()
@@ -943,17 +971,23 @@ impl LanNight {
     }
 
     pub fn title_text(&self) -> String {
+        let selected = self
+            .roster
+            .get(self.player_index)
+            .map(|member| member.name)
+            .unwrap_or("Waz");
         format!(
             "S L A N D E R\n\
              a LAN night simulator\n\n\
-             You are the {role}      Crew size: {crew}   (LEFT / RIGHT)\n\
+             You are: {role} / {selected}     Crew size: {crew}   (LEFT / RIGHT)\n\
              {breakdown}\n\n\
-             UP / DOWN changes role\n\
+             UP / DOWN choose character\n\
              ENTER starts the night\n\n\
              The curry needs ten hours. The powerboards need\n\
              to be off the floor. The crew needs somewhere to sit.\n\
              Get all of that done before the first knock.",
             role = self.role.label(),
+            selected = selected,
             crew = self.crew_size,
             breakdown = self.menu_guest_breakdown(),
         )
@@ -1016,7 +1050,7 @@ impl LanNight {
             }
             Scene::Round => {
                 if self.round_playing {
-                    lines.push(format!("Your combo: {}", self.combo_target_text()));
+                    lines.push(self.dialogue.clone());
                 } else if let Some(winner) = self.round_winner {
                     lines.push(format!(
                         "{} wins round {}. Press ENTER for the next thing.",
@@ -1044,7 +1078,7 @@ impl LanNight {
 
     pub fn controls_for_ui(&self) -> &'static str {
         match self.scene {
-            Scene::Title => "LEFT/RIGHT crew  UP/DOWN role  ENTER start",
+            Scene::Title => "UP/DOWN character  LEFT/RIGHT crew  ENTER start",
             Scene::Prep if self.role == Role::Host => "WASD move  E interact",
             Scene::Prep => "The host has this covered.",
             Scene::Arrivals if self.role == Role::Host => "WASD move  E greet at the door",
@@ -1069,16 +1103,15 @@ impl LanNight {
                     .copied()
                     .unwrap_or(0);
                 format!(
-                    "ROUND {}/{}   {:>2}s   YOU {:>4}   {}",
+                    "ROUND {}/{}   {:>2}s   YOU {}",
                     self.round_no,
                     TOTAL_ROUNDS,
                     self.round_timer.ceil() as u32,
-                    player_score,
-                    self.live_scoreboard()
+                    player_score
                 )
             }
             Scene::Round => format!("ROUND {}/{} // RESULT", self.round_no, TOTAL_ROUNDS),
-            Scene::Prep => format!("PREP {}/8", self.prep_step + 1),
+            Scene::Prep => format!("PREP {}/8", (self.prep_step + 1).min(8)),
             Scene::Arrivals => format!(
                 "DOORBELLS / {} INSIDE",
                 self.roster.iter().filter(|member| member.present).count()
@@ -1089,6 +1122,41 @@ impl LanNight {
             Scene::Break => format!("BREAK / BEER {}", self.beers),
             Scene::Packup => "PACKING DOWN".into(),
             Scene::Title | Scene::Results => String::new(),
+        }
+    }
+
+    pub fn leaderboard_text(&self) -> String {
+        match self.scene {
+            Scene::Round => {
+                let mut scores: Vec<(&str, u32)> = self
+                    .roster
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, member)| member.present)
+                    .map(|(index, member)| (member.name, self.round_scores[index]))
+                    .collect();
+                scores.sort_by_key(|(_, score)| std::cmp::Reverse(*score));
+                let scores = scores
+                    .into_iter()
+                    .map(|(name, score)| format!("{name} {score}"))
+                    .collect::<Vec<_>>()
+                    .join("   ");
+                if self.round_playing {
+                    format!("LIVE SCORES   {scores}")
+                } else {
+                    format!("ROUND SCORES   {scores}")
+                }
+            }
+            Scene::Break | Scene::Meal | Scene::Packup => {
+                let scores = self
+                    .scoreboard()
+                    .into_iter()
+                    .map(|(name, score)| format!("{name} {score}"))
+                    .collect::<Vec<_>>()
+                    .join("   ");
+                format!("STANDINGS   {scores}")
+            }
+            _ => String::new(),
         }
     }
 }
@@ -1225,15 +1293,11 @@ fn title_and_results_input(
                 game.crew_size = (game.crew_size + 1).min(MAX_CREW);
                 changed = true;
             }
-            if keys.just_pressed(KeyCode::ArrowUp)
-                || keys.just_pressed(KeyCode::ArrowDown)
-                || keys.just_pressed(KeyCode::Tab)
-            {
-                game.role = match game.role {
-                    Role::Host => Role::Guest,
-                    Role::Guest => Role::Host,
-                };
-                changed = true;
+            if keys.just_pressed(KeyCode::ArrowUp) || keys.just_pressed(KeyCode::Tab) {
+                game.cycle_player(-1);
+            }
+            if keys.just_pressed(KeyCode::ArrowDown) {
+                game.cycle_player(1);
             }
             if changed {
                 game.reconfigure();
@@ -1747,6 +1811,44 @@ mod tests {
         assert_eq!(game.combo_progress, 1);
         game.press_combo_key(ComboKey::W);
         assert_eq!(game.combo_progress, 0);
+    }
+
+    #[test]
+    fn title_character_selection_only_covers_host_and_on_time_guests() {
+        let mut game = LanNight::default();
+        game.reconfigure();
+        assert_eq!(game.player_index, 0);
+        assert_eq!(game.role, Role::Host);
+
+        game.cycle_player(1);
+        assert_eq!(game.player_index, 1);
+        assert_eq!(game.role, Role::Guest);
+        assert_eq!(game.player_name(), "Bec");
+
+        // Cycle through the remaining on-time guests and wrap back to the host.
+        for _ in 0..game.on_time_count() {
+            game.cycle_player(1);
+            assert_ne!(game.roster[game.player_index].arrival, ArrivalKind::Late);
+            assert_ne!(game.roster[game.player_index].arrival, ArrivalKind::NoShow);
+        }
+        assert_eq!(game.player_index, 0);
+        assert_eq!(game.role, Role::Host);
+    }
+
+    #[test]
+    fn shrinking_the_crew_keeps_the_selection_valid() {
+        let mut game = LanNight::default();
+        game.reconfigure();
+        game.cycle_player(1);
+        game.cycle_player(1);
+        game.cycle_player(1);
+        assert_eq!(game.role, Role::Guest);
+
+        game.crew_size = MIN_CREW;
+        game.reconfigure();
+        assert!(matches!(game.role, Role::Host | Role::Guest));
+        assert_ne!(game.roster[game.player_index].arrival, ArrivalKind::Late);
+        assert_ne!(game.roster[game.player_index].arrival, ArrivalKind::NoShow);
     }
 
     #[test]

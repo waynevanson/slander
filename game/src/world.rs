@@ -1738,14 +1738,15 @@ fn spawn_characters(
                     .spawn((
                         TapHand {
                             member: index,
-                            base_x: side * 12.0,
+                            base_x: side * 14.0,
                             phase,
                         },
-                        Transform::from_xyz(side * 12.0, 38.0, 0.3),
+                        Transform::from_xyz(side * 14.0, 55.0, 0.6),
                         Visibility::Hidden,
                     ))
                     .with_children(|hand| {
-                        circle(hand, art, materials, skin, Vec2::ZERO, 9.0, 0.3);
+                        circle(hand, art, materials, accent, Vec2::ZERO, 16.0, 0.55);
+                        circle(hand, art, materials, skin, Vec2::ZERO, 11.0, 0.6);
                         circle(
                             hand,
                             art,
@@ -1753,7 +1754,7 @@ fn spawn_characters(
                             Color::srgba(1.0, 1.0, 1.0, 0.17),
                             Vec2::new(-1.0, 2.0),
                             3.0,
-                            0.4,
+                            0.7,
                         );
                     });
             }
@@ -2536,8 +2537,8 @@ pub fn animate_hands(
         };
         if is_gaming {
             let t = time.elapsed_secs();
-            transform.translation.x = hand.base_x + (t * 17.0 + hand.phase).sin() * 2.5;
-            transform.translation.y = 38.0 + (t * 23.0 + hand.phase).cos() * 1.8;
+            transform.translation.x = hand.base_x + (t * 17.0 + hand.phase).sin() * 3.0;
+            transform.translation.y = 55.0 + (t * 23.0 + hand.phase).cos() * 2.0;
         }
     }
 }

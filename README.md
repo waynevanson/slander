@@ -7,6 +7,8 @@ A top-down LAN night simulator built with [Bevy](https://bevyengine.org/) and
 
 ![Host setup in the loungeroom](docs/host-prep.png)
 
+![Gaming round at the LAN desks](docs/round-screen.png)
+
 The host slow-cooks a massaman beef curry, drags a table into the loungeroom,
 plugs in the powerboards, and sets up their rig before the crew arrives. The
 guests filter in one by one. One person never shows. One person turns up
@@ -130,9 +132,11 @@ over the night (on-time guests plus the late guest), and the host makes up the
 last attendee. Every character has a different procedural hairstyle, a
 directional emoji-style face, and a visible facing direction.
 
-The player chooses **Host** or **Guest** and a crew size of 4-8 on the title
-screen. Host mode includes the interactive setup. Guest mode shows the host's
-setup from the sideline and drops you into the early arrivals with your rig.
+The player chooses any member of the crew (the host or an on-time guest) and a
+crew size of 4-8 on the title screen. Picking the **Host** gives you the
+interactive setup. Picking a **Guest** shows the host's setup from the sideline
+and drops you into the early arrivals with your rig already at your desk. The
+late guest and the no-show cannot be selected.
 
 SpacetimeDB writes are queued while the database is offline and retried; the
 game never blocks on the database. The title screen and HUD both show whether
@@ -142,7 +146,7 @@ the connection is live, connecting, or offline.
 
 | Context          | Input                                                  |
 | ---------------- | ------------------------------------------------------ |
-| Title            | Left/Right crew size, Up/Down role, Enter start        |
+| Title            | Left/Right crew size, Up/Down character, Enter start   |
 | Around the house | WASD or arrows to move, E to interact                  |
 | Arrivals         | Walk near the door and press E to greet                |
 | Gaming           | Type the displayed key combo before the timer runs out |

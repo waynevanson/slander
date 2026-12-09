@@ -15,6 +15,7 @@ pub enum HudText {
     TopRight,
     Banner,
     Focus,
+    Leaderboard,
     Dialogue,
     Controls,
     Menu,
@@ -101,13 +102,28 @@ pub fn setup_ui(mut commands: Commands) {
         TextLayout::new_with_justify(JustifyText::Center),
         Node {
             position_type: PositionType::Absolute,
-            top: Val::Px(180.0),
+            top: Val::Px(260.0),
             left: Val::Px(0.0),
             right: Val::Px(0.0),
             ..default()
         },
         Visibility::Inherited,
         HudText::Focus,
+    ));
+
+    commands.spawn((
+        HudChrome,
+        text_bundle("", 16.0, Color::srgb(0.76, 0.88, 0.84)),
+        TextLayout::new_with_justify(JustifyText::Center),
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Px(305.0),
+            left: Val::Px(0.0),
+            right: Val::Px(0.0),
+            ..default()
+        },
+        Visibility::Inherited,
+        HudText::Leaderboard,
     ));
 
     commands
@@ -203,7 +219,12 @@ pub fn update_ui(
                 } else {
                     game.results_text()
                 };
-                **text = format!("{body}\n\nSAVE / {}", db.status.label());
+                let save = if db.status == DbStatus::Online {
+                    db.db_name.clone()
+                } else {
+                    db.reconnect_hint()
+                };
+                **text = format!("{body}\n\nSAVE / {} / {save}", db.status.label());
                 color.0 = if game.scene == Scene::Title {
                     Color::srgb(0.94, 0.9, 0.81)
                 } else {
@@ -211,30 +232,24 @@ pub fn update_ui(
                 };
             }
             HudText::TopLeft => {
-                let status = if game.scene == Scene::Prep {
-                    game.prep_task_label()
-                } else if game.scene == Scene::Round {
-                    format!("ROUND {}/5", game.round_no)
+                let detail = if game.scene == Scene::Prep {
+                    format!("\n{}", game.prep_task_label())
                 } else {
-                    game.scene.label().to_string()
+                    String::new()
                 };
                 **text = format!(
-                    "SLANDER // {}\n{}\n{}",
+                    "SLANDER // {}{}\n{}: {}",
                     game.scene.label(),
-                    status,
-                    if game.role == Role::Host {
-                        format!("HOST: {}", game.player_name())
-                    } else {
-                        format!("GUEST: {}", game.player_name())
-                    }
+                    detail,
+                    game.role.label(),
+                    game.player_name()
                 );
             }
             HudText::TopRight => {
                 **text = format!(
-                    "{}  |  BEERS {}\n{}\n{}",
+                    "{}  |  BEERS {}\n{}",
                     db.status.label(),
                     game.beers,
-                    db.reconnect_hint(),
                     game.round_lead_line(),
                 );
                 color.0 = match db.status {
@@ -259,6 +274,9 @@ pub fn update_ui(
                     Color::srgb(0.93, 0.94, 0.90)
                 };
             }
+            HudText::Leaderboard => {
+                **text = game.leaderboard_text();
+            }
             HudText::Dialogue => {
                 **text = game.dialogue_for_ui();
             }
@@ -274,25 +292,14 @@ fn focus_text(game: &LanNight) -> String {
         Scene::Round if game.round_playing => {
             format!("TARGET: {}", game.combo_target_text())
         }
-        Scene::Round => {
-            format!("SCOREBOARD\n{}", game.live_scoreboard())
-        }
+        Scene::Round => String::new(),
         Scene::Dodgeball => format!(
             "DODGEBALL THROWS: {}   |   BEERS: {}",
             game.dodgeball_throws, game.beers
         ),
         Scene::Meal => "CURRY STATUS: RICH, SPICY, TEN HOURS".into(),
         Scene::LateArrival => format!("{} IS STILL WALKING IN", game.late_name.to_uppercase()),
-        Scene::Break => format!(
-            "TONIGHT SO FAR\n{}",
-            game.scoreboard()
-                .into_iter()
-                .take(5)
-                .enumerate()
-                .map(|(place, (name, score))| format!("{}. {:<6} {:>4}", place + 1, name, score))
-                .collect::<Vec<_>>()
-                .join("   ")
-        ),
+        Scene::Break => "BEER BREAK // DODGEBALL DEBRIEF".into(),
         Scene::Prep => {
             if game.role == Role::Host && !game.prep_complete {
                 format!("TASK {}/8", game.prep_step + 1)

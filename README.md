@@ -31,19 +31,23 @@ SpacetimeDB when a server is reachable.
 
 ```bash
 direnv allow    # or: nix develop
-./scripts/dev-db.sh
+devenv up       # start the SpacetimeDB devenv service
 ```
 
-`dev-db.sh` starts the local SpacetimeDB server from the devenv shell. In another
-terminal (the direnv shell is already active):
+`devenv up` starts the local SpacetimeDB node from the
+`services.spacetimedb` devenv module. Leave it running; it prints server logs
+and stops the node on Ctrl-C. In another terminal (the direnv shell is already
+active):
 
 ```bash
-./scripts/publish.sh
+publish
 cargo run -p lan-night
 ```
 
-`publish.sh` publishes the `server/` module to SpacetimeDB and regenerates the
-checked-in Rust bindings in `game/src/module_bindings/`. The game uses
+`publish` is a devenv script from `services.spacetimedb.publish`. It waits for
+the node, publishes the `server/` module, regenerates the checked-in Rust
+bindings in `game/src/module_bindings/`, and formats them. The same operations
+are available outside the devenv shell as `./scripts/publish.sh`. The game uses
 `SPACETIMEDB_HOST` (default `http://127.0.0.1:3000`) and
 `SPACETIMEDB_DB_NAME` (default `lan-night`).
 
@@ -51,9 +55,9 @@ If you do not start SpacetimeDB, the game still starts and the HUD shows
 `DB OFFLINE`. No network connection is required for the single-machine story.
 
 The dev shell is defined by `devenv.nix` and exposed through the flake. direnv
-loads that devenv-generated shell via `use flake`. The SpacetimeDB server is
-kept out of the shell's process manager deliberately: `scripts/dev-db.sh` runs
-it in the foreground so logs, Ctrl-C, and data persistence stay predictable.
+loads that devenv-generated shell via `use flake`. The SpacetimeDB node is a
+devenv process (`devenv up`), while module publishing is a separate script: one
+node can host many databases, so redeploying a module never restarts the node.
 
 ## Nix
 
@@ -169,8 +173,9 @@ game/                     Bevy desktop client
   src/module_bindings/    generated SpacetimeDB Rust client bindings
 server/                   SpacetimeDB module (Rust, cdylib/wasm)
 nix/                      game package, upstream SpacetimeDB package, NixOS module
-scripts/                  local DB, publish, and run helpers
-devenv.nix                devenv shell + SpacetimeDB process
+nix/devenv/               SpacetimeDB node service + publish devenv modules
+scripts/                  publish and run helpers
+devenv.nix                devenv shell; imports the SpacetimeDB services
 flake.nix                 packages, apps, shell, NixOS module
 ```
 
@@ -209,6 +214,14 @@ cargo clippy -p lan-night --all-targets -- -D warnings
 cargo test -p lan-night
 cargo check -p lan-night-server --target wasm32-unknown-unknown
 nix flake check --all-systems --no-build
+```
+
+The SpacetimeDB service and publish script can be checked together:
+
+```bash
+devenv up &
+publish
+spacetime describe lan-night --server http://127.0.0.1:3000
 ```
 
 The game includes two headless verification hooks used by the test tooling:

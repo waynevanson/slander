@@ -1,6 +1,7 @@
 /target
 /.direnv
 /.devenv
+/devenv.lock
 /.spacetime
 /result
 /result-*

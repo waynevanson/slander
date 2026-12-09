@@ -5,18 +5,32 @@ cd "$(dirname "$0")/.."
 
 DB_NAME="${SPACETIMEDB_DB_NAME:-lan-night}"
 SERVER="${SPACETIMEDB_HOST:-http://127.0.0.1:3000}"
+MODULE_PATH="${SPACETIMEDB_MODULE_PATH:-server}"
+
+# An explicitly empty SPACETIMEDB_BINDINGS_DIR skips binding generation.
+if [ -n "${SPACETIMEDB_BINDINGS_DIR+x}" ]; then
+  BINDINGS_DIR="$SPACETIMEDB_BINDINGS_DIR"
+else
+  BINDINGS_DIR="game/src/module_bindings"
+fi
 
 # Publish the module, then regenerate the checked-in Rust bindings from the
 # exact module source that was accepted by the database.
 spacetime publish "$DB_NAME" \
-  --module-path server \
+  --module-path "$MODULE_PATH" \
   --server "$SERVER" \
   --yes=all
 
-spacetime generate \
-  --lang rust \
-  --module-path server \
-  --out-dir game/src/module_bindings \
-  --yes
+if [ -n "$BINDINGS_DIR" ]; then
+  spacetime generate \
+    --lang rust \
+    --module-path "$MODULE_PATH" \
+    --out-dir "$BINDINGS_DIR" \
+    --yes
 
-echo "Published $DB_NAME and regenerated game/src/module_bindings."
+  # The generator's raw output is not rustfmt-stable between toolchains.
+  cargo fmt --all
+  echo "Published $DB_NAME and regenerated $BINDINGS_DIR."
+else
+  echo "Published $DB_NAME."
+fi

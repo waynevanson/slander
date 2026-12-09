@@ -1,18 +1,20 @@
 {
+  inputs ? { },
   pkgs,
   lib,
   ...
 }:
 
-# devenv is evaluated in the pure Nix store, so its automatic PWD detection is
-# empty. Keep the working root relative to the shell's cwd and put mutable
-# runtime/cache state under /tmp so `nix develop` and direnv stay pure.
+# devenv evaluates the flake in the pure Nix store, so its automatic PWD
+# detection is empty. These low-priority defaults keep the working root relative
+# to the shell's cwd and put mutable state under /tmp. A real devenv CLI injects
+# normal-priority values for the same options and takes precedence.
 #
-# The shell is intentionally independent of devenv's process-manager bootstrap;
-# the SpacetimeDB server lives in scripts/dev-db.sh instead.
+# The SpacetimeDB node is a devenv service (nix/devenv/spacetimedb.nix).
+# Publishing a module is a separate script (nix/devenv/spacetimedb-publish.nix)
+# because one node can host many databases and modules.
 let
   rust = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
-  spacetime = pkgs.callPackage ./nix/spacetimedb.nix { };
 
   desktopLibs = with pkgs; [
     alsa-lib
@@ -34,28 +36,37 @@ let
   ];
 in
 {
-  devenv.root = ".";
-  devenv.dotfile = "/tmp/slander-devenv";
-  devenv.runtime = "/tmp/slander-devenv-runtime";
-  devenv.tmpdir = "/tmp";
-  devenv.cli.version = "2.1.2";
-  devenv.flakesIntegration = lib.mkForce false;
+  imports = [
+    ./nix/devenv/spacetimedb.nix
+    ./nix/devenv/spacetimedb-publish.nix
+  ];
+
+  # Use the devenv flake's prebuilt task runner instead of the tasks module's
+  # fetch-from-GitHub bootstrap, which can yield an invalid source path during
+  # pure flake evaluation. The package comes from the same pinned revision.
+  task.package = lib.mkIf (inputs ? devenv) (
+    lib.mkForce inputs.devenv.packages.${pkgs.stdenv.hostPlatform.system}.devenv-tasks
+  );
+
+  devenv.root = lib.mkOverride 500 ".";
+  devenv.dotfile = lib.mkOverride 500 "/tmp/slander-devenv";
+  devenv.runtime = lib.mkOverride 500 "/tmp/slander-devenv-runtime";
+  devenv.tmpdir = lib.mkOverride 500 "/tmp";
 
   packages = [
     rust
     pkgs.pkg-config
     pkgs.openssl
-    pkgs.binaryen
     pkgs.gcc
-    spacetime
   ]
   ++ desktopLibs;
+
+  services.spacetimedb.enable = true;
+  services.spacetimedb.publish.enable = true;
 
   env = {
     RUST_BACKTRACE = "1";
     RUST_LOG = "info";
-    SPACETIMEDB_HOST = "http://127.0.0.1:3000";
-    SPACETIMEDB_DB_NAME = "lan-night";
   };
 
   enterShell = ''
@@ -63,21 +74,10 @@ in
     echo "  SLANDER // LAN NIGHT"
     echo "  Rust $(rustc --version | cut -d' ' -f2)  |  Bevy 0.16  |  SpacetimeDB 2.17.0"
     echo ""
-    echo "  ./scripts/dev-db.sh    start the local SpacetimeDB server"
-    echo "  ./scripts/publish.sh   publish the module and refresh bindings"
-    echo "  cargo run -p lan-night start the game"
+    echo "  devenv up               start SpacetimeDB and other services"
+    echo "  publish                 publish server/ and refresh the client bindings"
+    echo "  cargo run -p lan-night  start the game"
     echo ""
-  '';
-
-  scripts.db.exec = ''
-    set -euo pipefail
-    mkdir -p .spacetime/data
-    exec spacetime start --listen-addr 127.0.0.1:3000 --data-dir .spacetime/data --non-interactive
-  '';
-
-  scripts.publish.exec = ''
-    set -euo pipefail
-    ./scripts/publish.sh
   '';
 
   scripts.lan.exec = ''

@@ -9,8 +9,8 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    rust-overlay = {
-      url = "github:oxalica/rust-overlay";
+    fenix = {
+      url = "github:nix-community/fenix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
@@ -20,7 +20,7 @@
       self,
       nixpkgs,
       devenv,
-      rust-overlay,
+      fenix,
       ...
     }@inputs:
     let
@@ -37,7 +37,7 @@
         system:
         import nixpkgs {
           inherit system;
-          overlays = [ rust-overlay.overlays.default ];
+          overlays = [ fenix.overlays.default ];
           config.allowUnfreePredicate =
             pkg:
             builtins.elem (lib.getName pkg) [
@@ -48,7 +48,7 @@
       mkRust =
         pkgs:
         let
-          toolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+          toolchain = import ./nix/rust-toolchain.nix { inherit pkgs; };
         in
         {
           inherit toolchain;

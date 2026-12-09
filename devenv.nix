@@ -15,7 +15,7 @@
 # (nix/devenv/spacetimedb-publish.nix) because one node can host many
 # databases and modules.
 let
-  rust = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+  rust = import ./nix/rust-toolchain.nix { inherit pkgs; };
 
   desktopLibs = with pkgs; [
     alsa-lib

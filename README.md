@@ -31,33 +31,42 @@ SpacetimeDB when a server is reachable.
 
 ```bash
 direnv allow    # or: nix develop
-devenv up       # start the SpacetimeDB devenv service
+devenv up       # starts SpacetimeDB and watches server/ for changes
 ```
 
 `devenv up` starts the local SpacetimeDB node from the
-`services.spacetimedb` devenv module. Leave it running; it prints server logs
-and stops the node on Ctrl-C. In another terminal (the direnv shell is already
-active):
+`services.spacetimedb` devenv module, then starts a long-running
+`spacetime dev` process once `spacetime server ping` succeeds. The watcher is
+scoped to the module (`--module-path server --server-only --no-config`), so
+editing anything under `server/` rebuilds, republishes, and regenerates the
+client bindings without watching the game client. In another terminal (the
+direnv shell is already active):
 
 ```bash
-publish
 cargo run -p lan-night
 ```
 
-`publish` is a devenv script from `services.spacetimedb.publish`. It waits for
-the node, publishes the `server/` module, regenerates the checked-in Rust
-bindings in `game/src/module_bindings/`, and formats them. The same operations
-are available outside the devenv shell as `./scripts/publish.sh`. The game uses
+`publish` is a one-shot manual republish for when the watcher is stopped. It
+rebuilds the `server/` module, deploys it, regenerates the checked-in Rust
+bindings in `game/src/module_bindings/`, and runs `cargo fmt` on them. It
+requires the node to already be running. The same operations are available
+outside the devenv shell as `./scripts/publish.sh`. The game uses
 `SPACETIMEDB_HOST` (default `http://127.0.0.1:3000`) and
 `SPACETIMEDB_DB_NAME` (default `lan-night`).
+
+The dev watcher regenerates bindings without running the formatter; run
+`cargo fmt --all` before committing binding changes.
 
 If you do not start SpacetimeDB, the game still starts and the HUD shows
 `DB OFFLINE`. No network connection is required for the single-machine story.
 
 The dev shell is defined by `devenv.nix` and exposed through the flake. direnv
 loads that devenv-generated shell via `use flake`. The SpacetimeDB node is a
-devenv process (`devenv up`), while module publishing is a separate script: one
-node can host many databases, so redeploying a module never restarts the node.
+devenv process (`devenv up`), and publishing is a long-running `spacetime dev`
+process that depends on the node's readiness probe and watches only the module
+directory: one node can host many databases, so redeploying a module never
+restarts the node. Set `services.spacetimedb.publish.autoStart = false` to leave
+the watcher stopped and start it from the `devenv up` TUI instead.
 
 ## Nix
 
@@ -216,11 +225,12 @@ cargo check -p lan-night-server --target wasm32-unknown-unknown
 nix flake check --all-systems --no-build
 ```
 
-The SpacetimeDB service and publish script can be checked together:
+The SpacetimeDB service and module watcher can be checked together:
 
 ```bash
-devenv up &
-publish
+devenv up &   # starts the node, then watches server/ and publishes changes
+# wait for the publish process to report "Published successfully!"
+touch server/src/lib.rs   # triggers "File change detected, rebuilding..."
 spacetime describe lan-night --server http://127.0.0.1:3000
 ```
 

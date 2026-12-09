@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# The SpacetimeDB node must already be running; `devenv up` starts it and the
+# `spacetime dev` watcher.
 cd "$(dirname "$0")/.."
 
 DB_NAME="${SPACETIMEDB_DB_NAME:-lan-night}"

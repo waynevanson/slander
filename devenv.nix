@@ -11,8 +11,9 @@
 # normal-priority values for the same options and takes precedence.
 #
 # The SpacetimeDB node is a devenv service (nix/devenv/spacetimedb.nix).
-# Publishing a module is a separate script (nix/devenv/spacetimedb-publish.nix)
-# because one node can host many databases and modules.
+# Publishing a module is a separate process and script
+# (nix/devenv/spacetimedb-publish.nix) because one node can host many
+# databases and modules.
 let
   rust = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
 
@@ -74,8 +75,8 @@ in
     echo "  SLANDER // LAN NIGHT"
     echo "  Rust $(rustc --version | cut -d' ' -f2)  |  Bevy 0.16  |  SpacetimeDB 2.17.0"
     echo ""
-    echo "  devenv up               start SpacetimeDB and other services"
-    echo "  publish                 publish server/ and refresh the client bindings"
+    echo "  devenv up               start SpacetimeDB + watch/publish server changes"
+    echo "  publish                 one-shot republish and refresh the client bindings"
     echo "  cargo run -p lan-night  start the game"
     echo ""
   '';

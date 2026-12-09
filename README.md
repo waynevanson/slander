@@ -1,0 +1,225 @@
+# Slander
+
+A top-down LAN night simulator built with [Bevy](https://bevyengine.org/) and
+[SpacetimeDB](https://spacetimedb.com/).
+
+![Slander title screen](docs/title-screen.png)
+
+![Host setup in the loungeroom](docs/host-prep.png)
+
+The host slow-cooks a massaman beef curry, drags a table into the loungeroom,
+plugs in the powerboards, and sets up their rig before the crew arrives. The
+guests filter in one by one. One person never shows. One person turns up
+halfway through the night. Between keyboard-combo rounds there is beer,
+dodgeball, curry, and the phrase `NEK PLEK` at a volume that concerns the
+neighbours.
+
+The game is offline-first: it runs without a database and mirrors the night to
+SpacetimeDB when a server is reachable.
+
+## Requirements
+
+- Nix with flakes enabled, **or** Rust 1.97.1 plus the system dependencies for
+  Bevy.
+- direnv (recommended).
+- Linux, macOS, or Windows for the game binary. The Nix package and NixOS server
+  module target Linux.
+
+## Quick start with Nix, devenv, and direnv
+
+```bash
+direnv allow    # or: nix develop
+./scripts/dev-db.sh
+```
+
+`dev-db.sh` starts the local SpacetimeDB server from the devenv shell. In another
+terminal (the direnv shell is already active):
+
+```bash
+./scripts/publish.sh
+cargo run -p lan-night
+```
+
+`publish.sh` publishes the `server/` module to SpacetimeDB and regenerates the
+checked-in Rust bindings in `game/src/module_bindings/`. The game uses
+`SPACETIMEDB_HOST` (default `http://127.0.0.1:3000`) and
+`SPACETIMEDB_DB_NAME` (default `lan-night`).
+
+If you do not start SpacetimeDB, the game still starts and the HUD shows
+`DB OFFLINE`. No network connection is required for the single-machine story.
+
+The dev shell is defined by `devenv.nix` and exposed through the flake. direnv
+loads that devenv-generated shell via `use flake`. The SpacetimeDB server is
+kept out of the shell's process manager deliberately: `scripts/dev-db.sh` runs
+it in the foreground so logs, Ctrl-C, and data persistence stay predictable.
+
+## Nix
+
+```bash
+nix build .#game
+./result/bin/lan-night
+
+nix build .#spacetime
+nix run .#spacetime -- --version
+
+# Start a standalone database from the flake
+nix run .#spacetime -- start --data-dir ./.spacetime/data --listen-addr 0.0.0.0:3000 --non-interactive
+```
+
+The flake packages SpacetimeDB **2.17.0 directly from the upstream
+`clockworklabs/SpacetimeDB` GitHub release**, including both the `spacetime` CLI
+and `spacetimedb-standalone` binary. It does not depend on the older SpacetimeDB
+in nixpkgs.
+
+### Host the database on NixOS
+
+```nix
+{
+  inputs.slander.url = "github:waynevanson/slander";
+
+  outputs = { nixpkgs, slander, ... }: {
+    nixosConfigurations.lan-box = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      modules = [
+        slander.nixosModules.default
+        {
+          services.spacetimedb = {
+            enable = true;
+            listenAddress = "0.0.0.0";
+            port = 3000;
+            openFirewall = true;
+          };
+        }
+      ];
+    };
+  };
+}
+```
+
+The module runs `spacetime start` as a systemd service under the
+`spacetimedb` user, persists data in `/var/lib/spacetimedb`, and can open the
+LAN port. Publish the module to that server from a dev machine:
+
+```bash
+spacetime publish lan-night \
+  --module-path server \
+  --server http://lan-box.local:3000 \
+  --yes=all
+```
+
+Set `SPACETIMEDB_HOST` on the game clients to point at the LAN host.
+
+## Game flow
+
+1. **Prep**: start the 10-hour massaman curry, move the table, collect and plug
+   in two powerboards, and connect the host rig. The room cannot advance until
+   the curry is on and the room is ready.
+2. **Arrivals**: the host greets each guest at the door. Each guest walks to a
+   desk and plugs in a monitor, tower, keyboard, mouse, and headset. Someone
+   never arrives. The empty chair remains.
+3. **Round 1** and an early **dodgeball** break outside.
+4. **Round 2**, then the **massaman beef curry** meal and beer.
+5. The **late guest** arrives with a monitor under one arm and sets up at the
+   spare desk.
+6. **Rounds 3, 4, and 5**, with beer breaks and dodgeball talk. During one
+   round the whole room screams **NEK PLEK**.
+7. **Pack-up** and the final scoreboard.
+
+The crew size `N` includes the person who flakes. `N - 2` characters walk in
+over the night (on-time guests plus the late guest), and the host makes up the
+last attendee. Every character has a different procedural hairstyle, a
+directional emoji-style face, and a visible facing direction.
+
+The player chooses **Host** or **Guest** and a crew size of 4-8 on the title
+screen. Host mode includes the interactive setup. Guest mode shows the host's
+setup from the sideline and drops you into the early arrivals with your rig.
+
+SpacetimeDB writes are queued while the database is offline and retried; the
+game never blocks on the database. The title screen and HUD both show whether
+the connection is live, connecting, or offline.
+
+## Controls
+
+| Context          | Input                                                  |
+| ---------------- | ------------------------------------------------------ |
+| Title            | Left/Right crew size, Up/Down role, Enter start        |
+| Around the house | WASD or arrows to move, E to interact                  |
+| Arrivals         | Walk near the door and press E to greet                |
+| Gaming           | Type the displayed key combo before the timer runs out |
+| Dodgeball        | WASD move, Space throw, Enter head inside              |
+| Breaks           | Space/Enter continue                                   |
+| Results          | Enter another night, Esc quit                          |
+
+Winning a round is based on total combo score across the room. The live
+scoreboard is shown in the HUD, and the final champion is the highest total
+across all five rounds.
+
+## Project layout
+
+```
+game/                     Bevy desktop client
+  src/game.rs             story state machine, rounds, scoring
+  src/world.rs            procedural top-down room, characters, animation
+  src/ui.rs               HUD and title/results screens
+  src/net.rs              offline-first SpacetimeDB bridge
+  src/module_bindings/    generated SpacetimeDB Rust client bindings
+server/                   SpacetimeDB module (Rust, cdylib/wasm)
+nix/                      game package, upstream SpacetimeDB package, NixOS module
+scripts/                  local DB, publish, and run helpers
+devenv.nix                devenv shell + SpacetimeDB process
+flake.nix                 packages, apps, shell, NixOS module
+```
+
+### Database tables
+
+- `night`: session metadata and current phase.
+- `attendee`: roster, roles (host/guest/late/no-show), total scores.
+- `round_result`: one row for every player's score in every round.
+- `story_event`: story beats such as the curry, dodgeball, the late arrival,
+  and `NEK PLEK`.
+
+Reducers cover session creation, roster registration, phase changes, story
+logging, round scores, NEK PLEK, and closing the night.
+
+## Cross-platform builds
+
+The client has no platform-specific game code. The CI workflow builds the game
+on Ubuntu, macOS, and Windows, and checks the SpacetimeDB module against
+`wasm32-unknown-unknown`.
+
+Local release binary:
+
+```bash
+cargo build --release -p lan-night
+```
+
+For Linux system dependencies outside the Nix shell, install the development
+packages for ALSA, udev, Wayland/X11, Vulkan/OpenGL, fontconfig, and freetype
+(the CI workflow lists the Ubuntu packages).
+
+## Verification
+
+```bash
+cargo fmt --all -- --check
+cargo clippy -p lan-night --all-targets -- -D warnings
+cargo test -p lan-night
+cargo check -p lan-night-server --target wasm32-unknown-unknown
+nix flake check --all-systems --no-build
+```
+
+The game includes two headless verification hooks used by the test tooling:
+
+```bash
+SLANDER_AUTOSTART=1 SLANDER_SCREENSHOT=/tmp/slander.png cargo run -p lan-night
+```
+
+`SLANDER_AUTOSTART` skips the title screen and begins the host night.
+`SLANDER_SCREENSHOT` captures Bevy's framebuffer to the given path after a few
+frames. They are inert when the environment variables are unset.
+
+## Licensing
+
+The game code is MIT licensed. SpacetimeDB is distributed by Clockwork Labs
+under the Business Source License 1.1; the Nix package metadata records that
+license. Consult the upstream repository before redistributing the server
+binary.

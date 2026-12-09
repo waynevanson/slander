@@ -1,0 +1,9 @@
+/target
+/.direnv
+/.devenv
+/.spacetime
+/result
+/result-*
+*.log
+/smoke-*.png
+.DS_Store

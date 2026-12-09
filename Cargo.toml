@@ -1,0 +1,44 @@
+[workspace]
+members = ["game", "server"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+authors = ["Wayne Van Son"]
+
+[workspace.dependencies]
+anyhow = "1.0"
+bevy = { version = "0.16.1", default-features = false, features = [
+    "std",
+    "async_executor",
+    "bevy_asset",
+    "bevy_color",
+    "bevy_core_pipeline",
+    "bevy_log",
+    "bevy_render",
+    "bevy_sprite",
+    "bevy_text",
+    "bevy_ui",
+    "bevy_window",
+    "bevy_winit",
+    "default_font",
+    "multi_threaded",
+    "png",
+    "wayland",
+    "x11",
+] }
+log = "0.4"
+spacetimedb = "2.17.0"
+spacetimedb-sdk = "2.17.0"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

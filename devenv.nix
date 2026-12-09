@@ -68,6 +68,10 @@ in
   env = {
     RUST_BACKTRACE = "1";
     RUST_LOG = "info";
+    # winit and wgpu dlopen the desktop libraries at runtime instead of linking
+    # them, so they must be on the loader path when running the unwrapped Cargo
+    # binary. Without this the Wayland backend panics with XKBNotFound.
+    LD_LIBRARY_PATH = lib.makeLibraryPath desktopLibs;
   };
 
   enterShell = ''
